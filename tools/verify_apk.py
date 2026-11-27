@@ -56,8 +56,8 @@ def main():
     android = "{http://schemas.android.com/apk/res/android}"
     package = manifest.get("package")
     assert package == "com.snapmaps.app", "Wrong application ID"
-    assert manifest.get(android + "versionName") == "1.4", "Wrong version name"
-    assert manifest.get(android + "versionCode") == "5", "Wrong version code"
+    assert manifest.get(android + "versionName") == "1.5", "Wrong version name"
+    assert manifest.get(android + "versionCode") == "6", "Wrong version code"
     sdk_config = manifest.find("uses-sdk")
     assert sdk_config.get(android + "minSdkVersion") == "23"
     assert sdk_config.get(android + "targetSdkVersion") == "35"
@@ -176,7 +176,7 @@ def main():
         "sha256": hashlib.sha256(args.apk.read_bytes()).hexdigest(),
         "certificate_sha256": certificate,
         "application_id": package,
-        "version_name": "1.4", "version_code": 5, "min_sdk": 23, "target_sdk": 35,
+        "version_name": "1.5", "version_code": 6, "min_sdk": 23, "target_sdk": 35,
         "signature_verified": True,
         "verified_classes": sorted(expected_classes),
         "unit_tests": {"passed": passed, "failed": 0, "skipped": 0},
