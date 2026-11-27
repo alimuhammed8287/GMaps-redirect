@@ -10,20 +10,40 @@ final class MapsLauncher {
     private MapsLauncher() { }
 
     static void directions(Context context, String place, String mode) {
-        Uri uri = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
-                .appendQueryParameter("api", "1")
-                .appendQueryParameter("destination", place.trim())
-                .appendQueryParameter("travelmode", AppSettings.CAR.equals(mode)
-                        ? AppSettings.CAR : AppSettings.BIKE)
-                .appendQueryParameter("dir_action", "navigate").build();
+        directions(context, place, mode, AppSettings.reviewLocation(context));
+    }
+
+    static void directions(Context context, String place, String mode, boolean review) {
+        directions(context, place, mode, review, DebugLog.begin(context, "manual_or_history"));
+    }
+
+    static void directions(Context context, String place, String mode, boolean review, String logId) {
+        Uri uri = Uri.parse(MapsUrl.directions(place, mode, review));
         // Save before handing off, including when Maps is unavailable and the user must retry.
         HistoryStore.save(context, place);
-        open(context, uri);
+        DebugLog.destination(context, logId, place, mode, review);
+        DebugLog.event(context, logId, "maps_requested", "Requested Maps handoff; destination correctness is unverified.");
+        try {
+            open(context, uri);
+            DebugLog.event(context, logId, "maps_intent_sent", "No immediate launch error. This does not confirm Maps appeared.");
+        } catch (RuntimeException failure) {
+            DebugLog.event(context, logId, "maps_launch_failed", failure.getClass().getSimpleName());
+            throw failure;
+        }
     }
 
     static void search(Context context, String place) {
-        open(context, Uri.parse("https://www.google.com/maps/search/").buildUpon()
-                .appendQueryParameter("api", "1").appendQueryParameter("query", place.trim()).build());
+        String logId = DebugLog.begin(context, "place_search");
+        DebugLog.destination(context, logId, place, AppSettings.mode(context), true);
+        DebugLog.event(context, logId, "maps_requested", "Requested place search, not turn-by-turn navigation.");
+        try {
+            open(context, Uri.parse("https://www.google.com/maps/search/").buildUpon()
+                    .appendQueryParameter("api", "1").appendQueryParameter("query", place.trim()).build());
+            DebugLog.event(context, logId, "maps_intent_sent", "Destination correctness is unverified.");
+        } catch (RuntimeException failure) {
+            DebugLog.event(context, logId, "maps_launch_failed", failure.getClass().getSimpleName());
+            throw failure;
+        }
     }
 
     private static void open(Context context, Uri uri) {

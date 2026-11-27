@@ -25,10 +25,13 @@ public final class CaptureService extends AccessibilityService {
     private ScanCoordinator.Request request;
     private String targetPackage = "";
     private String requestedMode;
+    private boolean requestedReview;
     private CaptureGate gate;
     private String pendingAddress;
     private long mapsStartedAt;
     private long handoffGeneration;
+    private String handoffLogId;
+    private String lastObserved = "";
     private String launcherPackage = "";
 
     static CaptureService connected() { return instance; }
@@ -50,16 +53,19 @@ public final class CaptureService extends AccessibilityService {
         if (Build.VERSION.SDK_INT < 30) return "Screen capture needs Android 11 or newer.";
         if (locked()) return "Unlock the phone before capturing an address.";
         if (excluded(target)) return "Open your ride app before capturing an address.";
-        ScanCoordinator.Request next = ScanCoordinator.begin();
+        ScanCoordinator.Request next = ScanCoordinator.begin(this, "capture_shortcut");
         if (next == null) return "Another scan is already running. Please wait.";
         handler.removeCallbacks(checkMaps);
         mapsStartedAt = 0;
         request = next;
         targetPackage = target;
         requestedMode = AppSettings.mode(this);
+        requestedReview = AppSettings.reviewLocation(this);
+        lastObserved = "";
         gate = new CaptureGate(SystemClock.uptimeMillis());
         pendingAddress = null;
         AppSettings.recordStatus(this, "Waiting for the ride address screen...");
+        DebugLog.event(this, request.logId, "waiting_for_ride_screen", target);
         handler.postDelayed(poll, 350);
         return null;
     }
@@ -75,10 +81,18 @@ public final class CaptureService extends AccessibilityService {
                     ? CaptureGate.Screen.TARGET
                     : window == null || getPackageName().equals(window.packageName)
                     ? CaptureGate.Screen.TRANSITION : CaptureGate.Screen.OTHER;
+            String observed = screen.name() + (window == null ? " (no readable window)"
+                    : " " + window.packageName + " window=" + window.id);
+            if (!observed.equals(lastObserved)) {
+                DebugLog.event(CaptureService.this, request.logId, "screen_observed", observed);
+                lastObserved = observed;
+            }
             CaptureGate.Decision decision = gate.observe(SystemClock.uptimeMillis(), screen,
                     window == null ? -1 : window.id);
             switch (decision) {
-                case CAPTURE: capture(window); break;
+                case CAPTURE:
+                    DebugLog.event(CaptureService.this, request.logId, "capture_requested", "Ride window stable.");
+                    capture(window); break;
                 case READY:
                     if (pendingAddress != null) { openCapturedAddress(); return; }
                     break;
@@ -116,6 +130,8 @@ public final class CaptureService extends AccessibilityService {
                     buffer.close();
                 }
                 final Bitmap captured = image;
+                DebugLog.event(CaptureService.this, owner.logId, "screen_captured", "Screenshot acquired; pixels are not retained in the log.");
+                AppSettings.recordStatus(CaptureService.this, "Screen captured. Reading bottom address...");
                 Toast.makeText(CaptureService.this, "Reading bottom address…", Toast.LENGTH_SHORT).show();
                 owner.read(CaptureService.this, () -> captured, new ScanCoordinator.Listener() {
                     @Override public void onAddress(String address) {
@@ -162,19 +178,24 @@ public final class CaptureService extends AccessibilityService {
     private void openCapturedAddress() {
         String address = pendingAddress;
         String mode = requestedMode;
+        handoffLogId = request.logId;
         handoffGeneration = ScanCoordinator.generation();
         reset();
         try {
+            DebugLog.event(this, handoffLogId, "handoff_requested", "Opening internal Maps handoff activity.");
             // A dedicated foreground activity performs the external-app handoff. It
             // never runs OCR or changes the selected ride app / normal launcher state.
             startActivity(new Intent(this, MapsHandoffActivity.class)
                     .putExtra("address", address).putExtra("mode", mode)
+                    .putExtra("review", requestedReview)
                     .putExtra("generation", handoffGeneration)
+                    .putExtra("log_id", handoffLogId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             AppSettings.recordStatus(this, "Address saved. Waiting for Google Maps to open...");
             mapsStartedAt = SystemClock.uptimeMillis();
             handler.postDelayed(checkMaps, 250);
         } catch (RuntimeException unavailable) {
+            DebugLog.event(this, handoffLogId, "maps_launch_failed", unavailable.getClass().getSimpleName());
             report("Address saved in history, but Maps could not open. Open it from history.");
         }
     }
@@ -186,15 +207,18 @@ public final class CaptureService extends AccessibilityService {
             Window visible = topApplication(false);
             if (visible != null && "com.google.android.apps.maps".equals(visible.packageName)) {
                 mapsStartedAt = 0;
+                DebugLog.event(CaptureService.this, handoffLogId, "maps_visible", "Maps is visible; destination accuracy is unverified.");
                 AppSettings.recordStatus(CaptureService.this, "Address saved and Google Maps opened.");
             } else if (SystemClock.uptimeMillis() - mapsStartedAt >= 6000) {
                 mapsStartedAt = 0;
+                DebugLog.event(CaptureService.this, handoffLogId, "maps_unconfirmed", "Maps visibility was not confirmed within six seconds.");
                 report("Address saved, but Google Maps did not appear. Open it from history. Check your phone's background pop-up permissions for Snap to Maps.");
             } else handler.postDelayed(this, 250);
         }
     };
 
     void cancelCapture(String message) {
+        if (request != null) DebugLog.event(this, request.logId, "capture_cancelled", message);
         if (pendingAddress != null) message = "Address saved in history. " + message;
         if (request != null) request.cancel();
         reset();
@@ -274,6 +298,7 @@ public final class CaptureService extends AccessibilityService {
     }
 
     @Override public boolean onUnbind(Intent intent) {
+        if (request != null) DebugLog.event(this, request.logId, "service_disconnected", "Capture access disconnected during this attempt.");
         if (request != null) request.cancel();
         handler.removeCallbacks(checkMaps);
         mapsStartedAt = 0;
@@ -283,6 +308,7 @@ public final class CaptureService extends AccessibilityService {
     }
 
     @Override public void onDestroy() {
+        if (request != null) DebugLog.event(this, request.logId, "service_stopped", "Capture service stopped during this attempt.");
         if (request != null) request.cancel();
         handler.removeCallbacks(checkMaps);
         mapsStartedAt = 0;

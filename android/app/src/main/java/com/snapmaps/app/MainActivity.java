@@ -31,12 +31,12 @@ import java.util.List;
 import java.util.Set;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE = 40, EXPORT_HISTORY = 41;
+    private static final int PICK_IMAGE = 40, EXPORT_HISTORY = 41, EXPORT_DEBUG = 42;
     private EditText destination;
     private TextView status, captureStatus;
     private Button directions, rideApp;
-    private LinearLayout historyView;
-    private Switch drawerIcon;
+    private LinearLayout historyView, feedbackView;
+    private Switch drawerIcon, reviewLocation;
     private ScanCoordinator.Request request;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (prefs, key) -> {
         if ("history".equals(key)) renderHistory();
@@ -55,6 +55,8 @@ public final class MainActivity extends Activity {
         page.setBackgroundColor(0xfff5f7f4);
         page.addView(label("Snap to Maps", 25));
         page.addView(label("Share a screenshot to read its bottom address and open Google Maps.", 14), spaced());
+        feedbackView = column();
+        page.addView(feedbackView, spaced());
 
         page.addView(label("Travel mode", 18), spaced());
         RadioGroup mode = new RadioGroup(this);
@@ -72,6 +74,16 @@ public final class MainActivity extends Activity {
             updateDirectionsLabel();
         });
         page.addView(label("Used for screenshot shares, capture shortcuts, and reopening history.", 13));
+
+        reviewLocation = buttonSwitch("Review location before navigation");
+        reviewLocation.setChecked(AppSettings.reviewLocation(this));
+        reviewLocation.setOnCheckedChangeListener((button, enabled) -> {
+            AppSettings.setReviewLocation(this, enabled);
+            updateDirectionsLabel();
+        });
+        page.addView(reviewLocation, spaced());
+        page.addView(label("Show the route in Google Maps so you can check the destination before tapping Start. "
+                + "Applies to shares, capture shortcuts and history. Address text may resolve differently from Rapido's pin.", 13));
 
         page.addView(label("Capture shortcut", 19), spaced());
         drawerIcon = buttonSwitch("Show additional Scan to Maps icon");
@@ -148,6 +160,26 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Clear", (dialog, which) -> HistoryStore.clear(this)).show());
         page.addView(clear);
 
+        page.addView(label("Scan diagnostics", 20), spaced());
+        page.addView(label("Last 50 attempts and your feedback, stored on this phone. Logs include destination addresses; screenshots are not saved or uploaded.", 13));
+        Button showLog = button("View recent scan log");
+        showLog.setOnClickListener(view -> showDebugLog());
+        page.addView(showLog, spaced());
+        Button exportLog = button("Export debug log");
+        exportLog.setOnClickListener(view -> {
+            Intent file = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "snap-maps-debug.json");
+            try { startActivityForResult(file, EXPORT_DEBUG); }
+            catch (RuntimeException unavailable) { setStatus("No document picker is available."); }
+        });
+        page.addView(exportLog);
+        Button clearLog = button("Clear debug log");
+        clearLog.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle("Clear debug log?")
+                .setMessage("This removes scan details and feedback. Saved destinations stay in history.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear", (dialog, which) -> { DebugLog.clear(this); renderFeedback(); }).show());
+        page.addView(clearLog);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setFitsSystemWindows(true);
@@ -155,14 +187,20 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         refreshSettings();
         renderHistory();
+        renderFeedback();
     }
 
     private void updateDirectionsLabel() {
-        if (directions != null) directions.setText(AppSettings.CAR.equals(AppSettings.mode(this))
-                ? "Open car navigation" : "Open bike navigation");
+        if (directions != null) {
+            String mode = AppSettings.CAR.equals(AppSettings.mode(this)) ? "car" : "bike";
+            directions.setText(AppSettings.reviewLocation(this)
+                    ? "Review " + mode + " route" : "Open " + mode + " navigation");
+        }
     }
 
     private void refreshSettings() {
+        reviewLocation.setChecked(AppSettings.reviewLocation(this));
+        updateDirectionsLabel();
         String selected = AppSettings.prefs(this).getString("capture_app_label", "");
         rideApp.setText(selected.isEmpty() ? getString(R.string.choose_ride_app) : getString(R.string.ride_app_selected, selected));
         if (Build.VERSION.SDK_INT < 30) {
@@ -216,10 +254,11 @@ public final class MainActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (code == PICK_IMAGE) scanPickedImage(data.getData());
         if (code == EXPORT_HISTORY) exportCsv(data.getData());
+        if (code == EXPORT_DEBUG) exportDebug(data.getData());
     }
 
     private void scanPickedImage(Uri image) {
-        ScanCoordinator.Request next = ScanCoordinator.begin();
+        ScanCoordinator.Request next = ScanCoordinator.begin(this, "screenshot_picker");
         if (next == null) { setStatus("Another scan is already running. Please wait."); return; }
         request = next;
         setStatus("Reading bottom address…");
@@ -237,7 +276,13 @@ public final class MainActivity extends Activity {
 
     private void openMaps(String place) {
         if (place.trim().isEmpty()) { setStatus("Add a destination first."); return; }
-        try { MapsLauncher.directions(this, place, AppSettings.mode(this)); }
+        openMaps(place, "manual_destination");
+    }
+
+    private void openMaps(String place, String source) {
+        if (place.trim().isEmpty()) { setStatus("Add a destination first."); return; }
+        String logId = DebugLog.begin(this, source);
+        try { MapsLauncher.directions(this, place, AppSettings.mode(this), AppSettings.reviewLocation(this), logId); }
         catch (RuntimeException unavailable) { setStatus("Could not open Maps. The address is saved in history."); }
     }
 
@@ -257,7 +302,7 @@ public final class MainActivity extends Activity {
             row.addView(label(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                     .format(new Date(item.optLong("at"))), 12));
             Button open = button("Open in Maps");
-            open.setOnClickListener(view -> openMaps(place));
+            open.setOnClickListener(view -> openMaps(place, "history"));
             row.addView(open);
             LinearLayout actions = new LinearLayout(this);
             Button star = button(favorite ? "★ Favorite" : "☆ Favorite");
@@ -289,6 +334,67 @@ public final class MainActivity extends Activity {
         } catch (Exception failure) { setStatus("Could not export history."); }
     }
 
+    private void renderFeedback() {
+        if (feedbackView == null) return;
+        feedbackView.removeAllViews();
+        JSONObject item = DebugLogData.pending(DebugLog.read(this));
+        if (item == null) return;
+        final String id = item.optString("id");
+        feedbackView.addView(label("Did this destination open correctly?", 18));
+        feedbackView.addView(label(DateFormat.getDateTimeInstance().format(new Date(item.optLong("at")))
+                + " · " + item.optString("source").replace('_', ' ') + "\n" + item.optString("address"), 14), spaced());
+        LinearLayout answers = new LinearLayout(this);
+        Button yes = button("Yes"), no = button("No"), unsure = button("Not sure");
+        yes.setOnClickListener(view -> saveFeedback(id, "correct"));
+        unsure.setOnClickListener(view -> saveFeedback(id, "not_sure"));
+        no.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle("What went wrong?")
+                .setItems(new String[] {"Address text was wrong", "Text was correct, location was wrong", "Maps did not open"},
+                        (dialog, which) -> saveFeedback(id, new String[] {"address_wrong", "location_wrong", "maps_not_opened"}[which]))
+                .setNegativeButton("Cancel", null).show());
+        answers.addView(yes, new LinearLayout.LayoutParams(0, -2, 1));
+        answers.addView(no, new LinearLayout.LayoutParams(0, -2, 1));
+        answers.addView(unsure, new LinearLayout.LayoutParams(0, -2, 1));
+        feedbackView.addView(answers);
+        feedbackView.addView(label("Your answer is saved with this attempt in the local debug log.", 13));
+    }
+
+    private void saveFeedback(String id, String answer) {
+        DebugLog.feedback(this, id, answer);
+        renderFeedback();
+    }
+
+    private void showDebugLog() {
+        JSONArray items = DebugLog.read(this);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            text.append(DateFormat.getDateTimeInstance().format(new Date(item.optLong("at"))))
+                    .append(" · ").append(item.optString("source").replace('_', ' ')).append('\n')
+                    .append(item.optString("address", "No address read")).append('\n')
+                    .append("Stage: ").append(item.optString("last_stage").replace('_', ' ')).append('\n');
+            JSONArray events = item.optJSONArray("events");
+            JSONObject last = events == null || events.length() == 0 ? null : events.optJSONObject(events.length() - 1);
+            if (last != null) text.append(last.optString("detail")).append('\n');
+            text.append("Feedback: ").append(item.optString("feedback", "Not answered").replace('_', ' ')).append("\n\n");
+        }
+        TextView content = label(text.length() == 0 ? "No scan attempts recorded yet." : text.toString(), 14);
+        content.setPadding(dp(18), dp(12), dp(18), dp(12));
+        content.setTextIsSelectable(true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("Recent scan log").setView(scroll)
+                .setPositiveButton("Close", null).show();
+    }
+
+    private void exportDebug(Uri uri) {
+        try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+            if (output == null) throw new IllegalStateException("No output file");
+            output.write(DebugLog.export(this).getBytes(StandardCharsets.UTF_8));
+            setStatus("Debug log exported. It includes destination addresses; share it only when you choose.");
+        } catch (Exception failure) { setStatus("Could not export debug log."); }
+    }
+
     private LinearLayout column() { LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL); return view; }
     private TextView label(String text, int size) {
         TextView view = new TextView(this); view.setText(text); view.setTextSize(size);
@@ -311,6 +417,7 @@ public final class MainActivity extends Activity {
         super.onStart();
         AppSettings.prefs(this).registerOnSharedPreferenceChangeListener(preferencesChanged);
         renderHistory();
+        renderFeedback();
     }
     @Override protected void onResume() { super.onResume(); refreshSettings(); }
     @Override protected void onStop() {

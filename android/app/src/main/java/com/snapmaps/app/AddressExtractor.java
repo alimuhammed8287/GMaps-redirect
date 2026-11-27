@@ -87,12 +87,14 @@ final class AddressExtractor {
     }
     private static boolean isFooter(String text) {
         String value = text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]", "");
-        return value.contains("completeride") || value.contains("endride") || value.contains("finishride");
+        return value.matches("(?:complete|end|finish|start)ride|reached");
     }
     private static boolean isChrome(String text) {
-        String value = text.toLowerCase(Locale.ROOT);
-        return isFooter(text) || value.matches(".*(go to drop|drop location|go to pickup|pickup location|"
-                + "km/h|google|battery|cancel ride|call customer|call rider).*")
-                || value.matches("[\\d\\s:%.]+") || value.equals("uber");
+        String value = text.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+        // Match whole controls, not words inside business names or address landmarks.
+        return isFooter(text) || value.matches("go to (?:drop|pickup)(?: parcel)?|"
+                + "(?:drop|pickup) location|google|uber|cancel ride|call customer|call rider")
+                || value.matches("(?:\\d+(?:\\.\\d+)?\\s*)?km/h|battery\\s*:?\\s*\\d+\\s*%")
+                || value.matches("[\\d\\s:%.]+");
     }
 }

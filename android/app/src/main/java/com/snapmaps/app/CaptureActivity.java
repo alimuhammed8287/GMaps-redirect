@@ -31,7 +31,11 @@ public final class CaptureActivity extends Activity {
         if (target.isEmpty()) target = AppSettings.captureApp(this);
         if (target.isEmpty()) { setup("Choose your ride app before using the drawer capture icon."); return; }
         String error = service.requestCapture(target);
-        if (error != null) { Toast.makeText(this, error, Toast.LENGTH_LONG).show(); finish(); return; }
+        if (error != null) {
+            DebugLog.event(this, DebugLog.begin(this, "capture_shortcut"), "capture_rejected", error);
+            AppSettings.recordStatus(this, error);
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show(); finish(); return;
+        }
         // A drawer launch has replaced the ride screen. Bring back its existing task; never
         // send Back/Home gestures or clear the ride activity's task.
         if (drawer || !target.equals(service.visibleAppBehindShortcut())) {
@@ -52,6 +56,7 @@ public final class CaptureActivity extends Activity {
     }
 
     private void setup(String message) {
+        DebugLog.event(this, DebugLog.begin(this, "capture_shortcut"), "setup_required", message);
         AppSettings.recordStatus(this, message);
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));

@@ -107,7 +107,7 @@ def main():
     assert config.get(android + "isAccessibilityTool") == "false"
 
     expected_classes = {"MainActivity", "ShareActivity", "CaptureActivity", "CaptureService",
-                        "CaptureGate", "MapsHandoffActivity", "AppSettings", "HistoryStore", "MapsLauncher", "OcrReader", "AddressExtractor", "ScanCoordinator"}
+                        "CaptureGate", "MapsHandoffActivity", "DebugLog", "DebugLogData", "AppSettings", "HistoryStore", "MapsUrl", "MapsLauncher", "OcrReader", "AddressExtractor", "ScanCoordinator"}
     classes = set()
     dex_data = b""
     with zipfile.ZipFile(args.apk) as apk:
@@ -120,11 +120,12 @@ def main():
     for name in expected_classes:
         assert "Lcom/snapmaps/app/" + name + ";" in classes, "Missing class: " + name
     for text in [b"two-wheeler", b"driving", b"dir_action", b"navigate", b"travel_mode",
-                 b"Show additional Scan to Maps icon", b"history", b"generation",
+                 b"Show additional Scan to Maps icon", b"history", b"generation", b"review_location", b"Review location before navigation", b"scan_debug_log", b"feedback_pending",
+                 b"Export debug log", b"location_wrong",
                  b"Address saved and Google Maps opened.", b"Waiting for the ride address screen..."]:
         assert text in dex_data, "Missing packaged setting/behavior: " + text.decode()
 
-    suites = {"AddressExtractorTest": 10, "CaptureGateTest": 14}
+    suites = {"AddressExtractorTest": 17, "CaptureGateTest": 14, "MapsUrlTest": 6, "DebugLogDataTest": 9}
     passed = 0
     for suite, count in suites.items():
         tests = ET.parse(root / ("android/app/build/test-results/testDebugUnitTest/TEST-com.snapmaps.app." + suite + ".xml")).getroot()

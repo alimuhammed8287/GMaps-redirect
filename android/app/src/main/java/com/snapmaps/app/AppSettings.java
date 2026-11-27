@@ -22,6 +22,14 @@ final class AppSettings {
         prefs(context).edit().putString("travel_mode", CAR.equals(mode) ? CAR : BIKE).apply();
     }
 
+    static boolean reviewLocation(Context context) {
+        return prefs(context).getBoolean("review_location", false);
+    }
+
+    static void setReviewLocation(Context context, boolean review) {
+        prefs(context).edit().putBoolean("review_location", review).apply();
+    }
+
     static String captureApp(Context context) {
         return prefs(context).getString("capture_app", "");
     }

@@ -16,11 +16,22 @@ final class ScanCoordinator {
     }
     static final class Request {
         private final long generation;
+        final String logId;
+        private final Context appContext;
+        private final String initialMode;
+        private final boolean initialReview;
+        private boolean completed;
         private volatile boolean cancelled;
         private boolean submitted;
         private Thread runningThread;
 
-        private Request(long generation) { this.generation = generation; }
+        private Request(long generation, Context context, String source) {
+            this.generation = generation;
+            appContext = context.getApplicationContext();
+            initialMode = AppSettings.mode(appContext);
+            initialReview = AppSettings.reviewLocation(appContext);
+            logId = DebugLog.begin(appContext, source);
+        }
 
         boolean isLatest() {
             synchronized (ScanCoordinator.class) { return generation == serial && !cancelled; }
@@ -30,6 +41,7 @@ final class ScanCoordinator {
 
         void cancel() {
             synchronized (ScanCoordinator.class) {
+                if (!cancelled && !completed) DebugLog.event(appContext, logId, "cancelled", "Scan interrupted before address reading completed.");
                 cancelled = true;
                 if (active == this) active = null;
                 if (runningThread != null) runningThread.interrupt();
@@ -42,6 +54,7 @@ final class ScanCoordinator {
                 submitted = true;
             }
             Context app = context.getApplicationContext();
+            DebugLog.event(app, logId, "reading_address", "Reading the bottom address on device.");
             // Even cancelled queued work takes ownership of its source and releases any Bitmap.
             WORKER.execute(() -> {
                 Bitmap bitmap = null;
@@ -65,7 +78,12 @@ final class ScanCoordinator {
                     synchronized (ScanCoordinator.class) {
                         if (active != this || cancelled) return;
                         active = null;
+                        completed = true;
                     }
+                    if (failure == null) {
+                        DebugLog.destination(app, logId, result, initialMode, initialReview);
+                        DebugLog.event(app, logId, "address_read", "Address available.");
+                    } else DebugLog.event(app, logId, "read_failed", failure);
                     if (failure == null) listener.onAddress(result); else listener.onError(failure);
                 });
             });
@@ -82,9 +100,9 @@ final class ScanCoordinator {
 
     static synchronized long generation() { return serial; }
 
-    static synchronized Request begin() {
+    static synchronized Request begin(Context context, String source) {
         if (active != null) return null;
-        active = new Request(++serial);
+        active = new Request(++serial, context, source);
         return active;
     }
 }

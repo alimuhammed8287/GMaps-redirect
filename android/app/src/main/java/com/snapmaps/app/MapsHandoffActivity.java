@@ -20,14 +20,18 @@ public final class MapsHandoffActivity extends Activity {
         handled = true;
         String address = getIntent().getStringExtra("address");
         String mode = getIntent().getStringExtra("mode");
+        String logId = getIntent().getStringExtra("log_id");
         try {
             KeyguardManager lock = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
             if (getIntent().getLongExtra("generation", -1) == ScanCoordinator.generation()
                     && !ScanCoordinator.busy() && (lock == null || !lock.isKeyguardLocked())
                     && address != null && !address.trim().isEmpty()) {
-                MapsLauncher.directions(this, address, mode);
+                MapsLauncher.directions(this, address, mode, getIntent().getBooleanExtra("review", false), logId);
+            } else {
+                DebugLog.event(this, logId, "maps_launch_skipped", "Phone locked, another scan took ownership, or address missing.");
             }
         } catch (RuntimeException unavailable) {
+            DebugLog.event(this, logId, "maps_launch_failed", unavailable.getClass().getSimpleName());
             AppSettings.recordStatus(this, "Address saved in history, but Maps could not open. Open it from history.");
         } finally {
             finish();

@@ -79,4 +79,54 @@ public final class AddressExtractorTest {
                 extract(line("ಉದಾಹರಣೆ ಅಪಾರ್ಟ್ಮೆಂಟ್, ನಾಲ್ಕನೇ ಮುಖ್ಯ ರಸ್ತೆ,", 560, 24),
                         line("ಬೆಂಗಳೂರು, ಕರ್ನಾಟಕ, ಭಾರತ", 600, 24), footer()));
     }
+
+    @Test public void parcelReachedCardPreservesBatteryLandmarkFromReportedLayout() {
+        // Manually transcribed OCR geometry from the reference, not an OCR/device test.
+        assertEquals("Azzu Enterprises, Immadihalli Main Road, beside amaron battery and meat and eat, Vinayaka Layout, Whitefield, Bengaluru, Karnataka, India",
+                extract(line("Nexus Whitefield", 90, 24), line("Rider Name", 480, 29),
+                        line("Azzu Enterprises, Immadihalli Main Road, beside", 520, 24),
+                        line("amaron battery and meat and eat, Vinayaka Layout,", 560, 24),
+                        line("Whitefield, Bengaluru, Karnataka, India", 600, 24),
+                        new AddressExtractor.Line("Reached", 297, 680, 430, 710)));
+    }
+
+    @Test public void allSupportedRideFootersBoundTheAddress() {
+        for (String footer : Arrays.asList("Start Ride", "Reached", "Complete Ride", "End Ride", "Finish Ride")) {
+            assertEquals(footer, "Example Apartments, 4th Main Road, Bengaluru, Karnataka, India",
+                    extract(line("Example Apartments, 4th Main Road,", 560, 24),
+                            line("Bengaluru, Karnataka, India", 600, 24),
+                            line(footer, 650, 28), line("Unrelated Road, Bengaluru", 700, 24)));
+        }
+    }
+
+    @Test public void batteryBusinessLineIsNotDiscardedOnCompleteRideScreen() {
+        assertEquals("Example Battery Centre, Main Road, Bengaluru, Karnataka, India",
+                extract(line("Example Battery Centre, Main Road,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+
+    @Test public void googleDoddanekundiAddressKeepsSpecificPlaceName() {
+        assertEquals("Google Bengaluru, Doddanekundi, Bengaluru, Karnataka, India",
+                extract(line("Rider Name", 520, 29), line("Google Bengaluru, Doddanekundi,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+
+    @Test public void addressWithControlWordsIsPreserved() {
+        assertEquals("Near Drop Location Cafe, Main Road, Bengaluru, Karnataka, India",
+                extract(line("Near Drop Location Cafe, Main Road,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+
+    @Test public void reachedInBusinessNameIsNotTreatedAsFooter() {
+        assertEquals("Reached Apartments, Main Road, Bengaluru, Karnataka, India",
+                extract(line("Reached Apartments, Main Road,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+
+    @Test public void standaloneMapControlsStillDoNotPolluteAddress() {
+        assertEquals("Example Apartments, Main Road, Bengaluru, Karnataka, India",
+                extract(line("Go to Drop Parcel", 440, 24), line("Google", 480, 24),
+                        line("Battery: 58%", 520, 24), line("Example Apartments, Main Road,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
 }

@@ -18,17 +18,20 @@ public final class ShareActivity extends Activity {
         try { image = sharedImage(getIntent()); }
         catch (RuntimeException badShare) { fail("The shared item did not include a readable image."); return; }
         if (image == null) { fail("Share one screenshot containing the bottom address."); return; }
-        request = ScanCoordinator.begin();
+        request = ScanCoordinator.begin(this, "screenshot_share");
         if (request == null) { fail("Another scan is already running. Please wait."); return; }
         String mode = AppSettings.mode(this);
+        boolean review = AppSettings.reviewLocation(this);
         Toast.makeText(this, "Reading bottom address…", Toast.LENGTH_SHORT).show();
         request.read(this, () -> OcrReader.decode(getApplicationContext(), image), new ScanCoordinator.Listener() {
             @Override public void onAddress(String address) {
                 if (isFinishing() || isDestroyed()) return;
                 try {
-                    MapsLauncher.directions(ShareActivity.this, address, mode);
+                    MapsLauncher.directions(ShareActivity.this, address, mode, review, request.logId);
                     launched = true;
-                    AppSettings.recordStatus(ShareActivity.this, "Destination saved and sent to Maps.");
+                    AppSettings.recordStatus(ShareActivity.this, review
+                            ? "Destination saved and sent to Maps for route review."
+                            : "Destination saved and sent to Maps.");
                     finish();
                 } catch (RuntimeException missingMaps) { fail("Could not open Maps. The address is saved in history."); }
             }
@@ -55,6 +58,8 @@ public final class ShareActivity extends Activity {
     }
 
     private void fail(String message) {
+        String logId = request == null ? DebugLog.begin(this, "screenshot_share") : request.logId;
+        DebugLog.event(this, logId, "share_failed", message);
         AppSettings.recordStatus(this, message);
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         finish();
