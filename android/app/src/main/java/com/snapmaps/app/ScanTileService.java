@@ -24,13 +24,20 @@ public final class ScanTileService extends TileService {
         if (isLocked()) unlockAndRun(this::launch); else launch();
     }
 
-    @SuppressWarnings("deprecation")
     private void launch() {
         Intent scan = new Intent(this, CaptureActivity.class).setAction(CaptureActivity.ACTION_VISIBLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 70, scan,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        } else startActivityAndCollapse(scan);
+        } else launchBeforeAndroid14(scan);
+    }
+
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    @SuppressWarnings("deprecation")
+    private void launchBeforeAndroid14(Intent scan) {
+        // The PendingIntent overload does not exist before API 34. Android 14+
+        // never reaches this compatibility call, including when targetSdk is 35.
+        if (Build.VERSION.SDK_INT < 34) startActivityAndCollapse(scan);
     }
 }
