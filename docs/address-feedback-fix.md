@@ -24,3 +24,7 @@ No new APK built, version bumped, Android lint/full compilation run, or device/e
 Redmi Note 12 5G / Android 14 checks still needed: share the original parcel screenshot; use the capture shortcut while the address is visible (including Maps picture-in-picture); try Bike/Car with review on and off; return to the app and answer feedback; export/read/clear logs; retry after switching or locking the phone.
 
 Correct text still does not supply Rapido pin coordinates. A wrong Google Maps match may persist; route review and user feedback help identify it. Pending scan stages after a process kill remain the last persisted observations, not proof of a specific failure. This update does not make Android background work uninterruptible.
+
+## Expanded follow-up scope
+
+See [navigation improvements](navigation-improvements.md) for the later source changes, updated 82 JVM / 4 Python test results and remaining APK/device checks. The 46-test result above records the earlier stage, not the final expanded suite.

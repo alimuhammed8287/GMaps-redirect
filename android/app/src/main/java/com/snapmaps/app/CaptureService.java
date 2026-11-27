@@ -49,11 +49,11 @@ public final class CaptureService extends AccessibilityService {
         return window == null || excluded(window.packageName) ? "" : window.packageName;
     }
 
-    String requestCapture(String target) {
+    String requestCapture(String target, String source) {
         if (Build.VERSION.SDK_INT < 30) return "Screen capture needs Android 11 or newer.";
         if (locked()) return "Unlock the phone before capturing an address.";
         if (excluded(target)) return "Open your ride app before capturing an address.";
-        ScanCoordinator.Request next = ScanCoordinator.begin(this, "capture_shortcut");
+        ScanCoordinator.Request next = ScanCoordinator.begin(this, source);
         if (next == null) return "Another scan is already running. Please wait.";
         handler.removeCallbacks(checkMaps);
         mapsStartedAt = 0;
@@ -204,6 +204,14 @@ public final class CaptureService extends AccessibilityService {
         @Override public void run() {
             if (mapsStartedAt == 0) return;
             if (handoffGeneration != ScanCoordinator.generation()) { mapsStartedAt = 0; return; }
+            org.json.JSONObject attempt = DebugLogData.find(DebugLog.read(CaptureService.this), handoffLogId);
+            if (attempt != null && attempt.optString("last_stage").startsWith("review_")) {
+                mapsStartedAt = 0;
+                AppSettings.recordStatus(CaptureService.this, "review_required".equals(attempt.optString("last_stage"))
+                        ? "Address saved. Review the address or choose an entrance before opening Maps."
+                        : "Address saved. Review was cancelled; open it from history to retry.");
+                return;
+            }
             Window visible = topApplication(false);
             if (visible != null && "com.google.android.apps.maps".equals(visible.packageName)) {
                 mapsStartedAt = 0;

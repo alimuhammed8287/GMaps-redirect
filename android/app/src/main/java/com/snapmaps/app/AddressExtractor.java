@@ -20,7 +20,7 @@ final class AddressExtractor {
 
     private static final Pattern ADDRESS_WORD = Pattern.compile(
             "(?iu)\\b(road|rd|street|st|main|cross|layout|nagar|halli|apartment|apartments|"
-            + "residency|tower|towers|avenue|block|sector|phase|colony|floor|building|"
+            + "residency|tower|towers|avenue|block|sector|phase|colony|floor|building|pg|hostel|office|enterprises|"
             + "bengaluru|bangalore|karnataka|india)\\b|\\b[1-9][0-9]{5}\\b");
     private static final Pattern LETTER = Pattern.compile("[\\p{L}\\p{M}]");
 
@@ -37,9 +37,10 @@ final class AddressExtractor {
 
         List<Line> eligible = new ArrayList<>();
         for (Line line : lines) {
+            boolean number = isAddressNumber(line.text);
             if (line.bottom >= footerTop || line.left > width * 0.28f
-                    || line.text.length() < 2 || isChrome(line.text)
-                    || !LETTER.matcher(line.text).find()) continue;
+                    || (!number && (line.text.length() < 2 || isChrome(line.text)
+                    || !LETTER.matcher(line.text).find()))) continue;
             eligible.add(line);
         }
         if (eligible.isEmpty()) return "";
@@ -60,9 +61,8 @@ final class AddressExtractor {
         // carries address evidence; otherwise remove the short personal-name row.
         if (group.size() >= 2) {
             String first = group.get(0).text;
-            if (!hasAddressEvidence(first) && wordCount(first) <= 4
-                    && (group.get(0).height() > group.get(1).height() * 1.08f
-                    || wordCount(first) == 1)) group.remove(0);
+            if (!isAddressNumber(first) && !hasAddressEvidence(first) && wordCount(first) <= 4
+                    && group.get(0).height() > group.get(1).height() * 1.08f) group.remove(0);
         }
         if (group.isEmpty()) return "";
         StringBuilder result = new StringBuilder();
@@ -82,6 +82,7 @@ final class AddressExtractor {
     }
 
     private static int wordCount(String text) { return text.trim().split("\\s+").length; }
+    private static boolean isAddressNumber(String text) { return text.matches("\\d{1,6}(?:[/-]\\d{1,6})?"); }
     private static boolean hasAddressEvidence(String text) {
         return text.contains(",") || ADDRESS_WORD.matcher(text).find();
     }
@@ -93,7 +94,8 @@ final class AddressExtractor {
         String value = text.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
         // Match whole controls, not words inside business names or address landmarks.
         return isFooter(text) || value.matches("go to (?:drop|pickup)(?: parcel)?|"
-                + "(?:drop|pickup) location|google|uber|cancel ride|call customer|call rider")
+                + "(?:drop|pickup) location|google|uber|cancel ride|call customer|call rider|star captain")
+                || value.startsWith("you got this order because you are a")
                 || value.matches("(?:\\d+(?:\\.\\d+)?\\s*)?km/h|battery\\s*:?\\s*\\d+\\s*%")
                 || value.matches("[\\d\\s:%.]+");
     }

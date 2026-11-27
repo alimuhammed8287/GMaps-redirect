@@ -29,9 +29,14 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE = 40, EXPORT_HISTORY = 41, EXPORT_DEBUG = 42;
+    private static final int PICK_IMAGE = 40, EXPORT_HISTORY = 41, EXPORT_DEBUG = 42, EXPORT_ATTEMPT = 43;
+    private String selectedExportId;
+    private final ExecutorService pinWorker = Executors.newSingleThreadExecutor();
     private EditText destination;
     private TextView status, captureStatus;
     private Button directions, rideApp;
@@ -47,6 +52,8 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         buildUi();
         if (state != null) destination.setText(state.getString("destination", ""));
+        if (state != null) selectedExportId = state.getString("export_id");
+        if (state == null) receiveMapLink(getIntent());
     }
 
     private void buildUi() {
@@ -111,6 +118,11 @@ public final class MainActivity extends Activity {
         page.addView(access, spaced());
         captureStatus = label("", 13);
         page.addView(captureStatus);
+        Button tile = button("Add Scan this screen to Quick Settings");
+        tile.setEnabled(Build.VERSION.SDK_INT >= 30);
+        tile.setOnClickListener(view -> addScanTile());
+        page.addView(tile, spaced());
+        page.addView(label("Keep the ride address visible, pull down Quick Settings, then tap Scan this screen. This does not reopen Rapido.", 13));
         page.addView(label("Capture runs only when you trigger it. Screenshot sharing does not need Accessibility access.", 13), spaced());
 
         Button choose = button("Choose screenshot");
@@ -138,6 +150,9 @@ public final class MainActivity extends Activity {
             catch (RuntimeException unavailable) { setStatus("Google Maps could not be opened."); }
         });
         page.addView(search);
+        Button landmarks = button("Check screenshot landmarks (experimental)");
+        landmarks.setOnClickListener(view -> startActivity(new Intent(this, MapLookupActivity.class)));
+        page.addView(landmarks, spaced());
         status = label("", 14);
         page.addView(status, spaced());
 
@@ -159,6 +174,9 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Clear", (dialog, which) -> HistoryStore.clear(this)).show());
         page.addView(clear);
+        Button savedEntrances = button("Manage saved entrances");
+        savedEntrances.setOnClickListener(view -> manageEntrances());
+        page.addView(savedEntrances, spaced());
 
         page.addView(label("Scan diagnostics", 20), spaced());
         page.addView(label("Last 50 attempts and your feedback, stored on this phone. Logs include destination addresses; screenshots are not saved or uploaded.", 13));
@@ -255,6 +273,7 @@ public final class MainActivity extends Activity {
         if (code == PICK_IMAGE) scanPickedImage(data.getData());
         if (code == EXPORT_HISTORY) exportCsv(data.getData());
         if (code == EXPORT_DEBUG) exportDebug(data.getData());
+        if (code == EXPORT_ATTEMPT) exportAttempt(data.getData());
     }
 
     private void scanPickedImage(Uri image) {
@@ -304,6 +323,12 @@ public final class MainActivity extends Activity {
             Button open = button("Open in Maps");
             open.setOnClickListener(view -> openMaps(place, "history"));
             row.addView(open);
+            Button edit = button("Edit address");
+            edit.setOnClickListener(view -> editAddress(place));
+            row.addView(edit);
+            Button entrance = button("Save entrance / corrected pin");
+            entrance.setOnClickListener(view -> saveEntrance(place, ""));
+            row.addView(entrance);
             LinearLayout actions = new LinearLayout(this);
             Button star = button(favorite ? "★ Favorite" : "☆ Favorite");
             star.setOnClickListener(view -> HistoryStore.favorite(this, place, !favorite));
@@ -332,6 +357,144 @@ public final class MainActivity extends Activity {
             }
             setStatus("History exported.");
         } catch (Exception failure) { setStatus("Could not export history."); }
+    }
+
+    private void addScanTile() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            android.app.StatusBarManager manager = getSystemService(android.app.StatusBarManager.class);
+            if (manager != null) manager.requestAddTileService(new android.content.ComponentName(this, ScanTileService.class),
+                    "Scan this screen", android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_capture),
+                    getMainExecutor(), result -> { if (!isDestroyed()) setStatus("If the tile is available, keep the ride screen open and tap it from Quick Settings."); });
+        } else setStatus("Open Quick Settings, tap Edit, then drag Scan this screen into your active tiles.");
+    }
+
+    private void editAddress(String place) {
+        EditText edit = new EditText(this); edit.setText(place); edit.setMinLines(3);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Edit and retry address").setView(edit)
+                .setPositiveButton("Open in Maps", null).setNegativeButton("Cancel", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String changed = edit.getText().toString().trim();
+            if (changed.isEmpty()) { edit.setError("Add the destination address."); return; }
+            openMaps(changed, "edited_address"); dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
+    private void saveEntrance(String place, String shared) {
+        LinearLayout form = column();
+        EditText name = new EditText(this); name.setHint("Entrance name, e.g. visitor gate");
+        EditText pin = new EditText(this); pin.setHint("Google Maps link or latitude,longitude"); pin.setText(shared);
+        form.addView(label(place, 14)); form.addView(name); form.addView(pin);
+        form.addView(label("Share the correct pin from Google Maps, or paste its coordinates. Maps links are resolved online when you tap Save. You will choose this entrance on future visits.", 13));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Remember an entrance").setView(form)
+                .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
+        final Future<?>[] work = new Future<?>[1];
+        dialog.setOnDismissListener(ignored -> { if (work[0] != null) work[0].cancel(true); });
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String label = name.getText().toString().trim(), input = pin.getText().toString().trim();
+            if (label.isEmpty()) { name.setError("Name the entrance."); return; }
+            if (input.isEmpty()) { pin.setError("Paste a pin link or coordinates."); return; }
+            name.setEnabled(false); pin.setEnabled(false); view.setEnabled(false);
+            ((Button) view).setText("Resolving pin...");
+            work[0] = pinWorker.submit(() -> {
+                LocationTarget result = null;
+                try { result = LocationLinkResolver.resolve(input); } catch (Exception unavailable) { /* Explain failure below. */ }
+                final LocationTarget target = result;
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !dialog.isShowing()) return;
+                    name.setEnabled(true); pin.setEnabled(true); view.setEnabled(true);
+                    ((Button) view).setText("Save");
+                    if (target == null) { pin.setError("Could not read a destination pin. Try latitude,longitude or another Maps link."); return; }
+                    if (!SavedPlaces.save(this, place, label, target.coordinates())) { pin.setError("Could not save this entrance."); return; }
+                    setStatus("Entrance saved. It will be offered for this full address; it will not replace it automatically.");
+                    dialog.dismiss();
+                });
+            });
+        }));
+        dialog.show();
+    }
+
+    private void manageEntrances() {
+        JSONArray items = SavedPlaces.read(this);
+        if (items.length() == 0) { setStatus("No saved entrances. Use Save entrance beside a destination in history, or share a correct pin from Maps."); return; }
+        List<JSONObject> entries = new ArrayList<>(); List<String> names = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item != null) { entries.add(item); names.add(item.optString("label") + "\n" + item.optString("address")); }
+        }
+        new AlertDialog.Builder(this).setTitle("Saved entrances").setItems(names.toArray(new String[0]), (dialog, which) -> {
+            JSONObject item = entries.get(which);
+            new AlertDialog.Builder(this).setTitle(item.optString("label"))
+                    .setMessage(item.optString("address") + "\n" + item.optString("coordinates"))
+                    .setPositiveButton("Open in Maps", (detail, choice) -> {
+                        String id = DebugLog.begin(this, "saved_entrance");
+                        try { MapsLauncher.send(this, item.optString("address"), item.optString("coordinates"),
+                                AppSettings.mode(this), AppSettings.reviewLocation(this), id); }
+                        catch (RuntimeException unavailable) { setStatus("Maps could not open. The saved entrance is still available."); }
+                    })
+                    .setNeutralButton("Remove", (detail, choice) -> SavedPlaces.remove(this, item.optString("address"), item.optString("label")))
+                    .setNegativeButton("Close", null).show();
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void chooseAttempt() {
+        JSONArray items = DebugLog.read(this);
+        List<JSONObject> attempts = new ArrayList<>(); List<String> names = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            attempts.add(item); names.add(DateFormat.getDateTimeInstance().format(new Date(item.optLong("at")))
+                    + "\n" + item.optString("address", "No address read"));
+        }
+        new AlertDialog.Builder(this).setTitle("Choose an attempt").setItems(names.toArray(new String[0]), (dialog, which) -> {
+            JSONObject item = attempts.get(which);
+            List<String> options = new ArrayList<>();
+            boolean hasAddress = !item.optString("address").isEmpty();
+            if (hasAddress) { options.add("Retry Maps with the same settings"); options.add("Edit address and retry"); options.add("Remember corrected entrance"); }
+            options.add("Export this attempt");
+            new AlertDialog.Builder(this).setTitle("Attempt actions").setItems(options.toArray(new String[0]), (action, index) -> {
+                if (hasAddress && index == 0) {
+                    String id = DebugLog.begin(this, "retry"); DebugLog.event(this, id, "retry_of", item.optString("id"));
+                    try { MapsLauncher.directions(this, item.optString("address"), item.optString("mode", AppSettings.BIKE), item.optBoolean("review"), id); }
+                    catch (RuntimeException unavailable) { setStatus("Maps could not open. The destination remains saved."); }
+                } else if (hasAddress && index == 1) editAddress(item.optString("address"));
+                else if (hasAddress && index == 2) saveEntrance(item.optString("address"), "");
+                else {
+                    selectedExportId = item.optString("id");
+                    Intent file = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "snap-maps-attempt.json");
+                    try { startActivityForResult(file, EXPORT_ATTEMPT); }
+                    catch (RuntimeException unavailable) { setStatus("No document picker is available."); }
+                }
+            }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void exportAttempt(Uri uri) {
+        try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+            if (output == null || selectedExportId == null) throw new IllegalStateException("No selected attempt");
+            output.write(DebugLog.export(this, selectedExportId).getBytes(StandardCharsets.UTF_8));
+            setStatus("Selected attempt exported. It includes that attempt's address and feedback.");
+        } catch (Exception failure) { setStatus("Could not export that attempt. It may have been cleared or replaced."); }
+        finally { selectedExportId = null; }
+    }
+
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); receiveMapLink(intent); }
+
+    private void receiveMapLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()) || !"text/plain".equals(intent.getType())) return;
+        String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (shared == null || shared.length() > 4096) { setStatus("Share one Google Maps pin link."); return; }
+        JSONArray history = HistoryStore.read(this);
+        List<String> addresses = new ArrayList<>();
+        for (int i = 0; i < history.length(); i++) {
+            JSONObject item = history.optJSONObject(i);
+            if (item != null) addresses.add(item.optString("place"));
+        }
+        if (addresses.isEmpty()) { setStatus("Save or scan the destination address first, then share its corrected Maps pin."); return; }
+        new AlertDialog.Builder(this).setTitle("Which address is this corrected pin for?")
+                .setItems(addresses.toArray(new String[0]), (dialog, which) -> saveEntrance(addresses.get(which), shared))
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void renderFeedback() {
@@ -384,6 +547,7 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         new AlertDialog.Builder(this).setTitle("Recent scan log").setView(scroll)
+                .setNeutralButton("Choose attempt", (dialog, which) -> chooseAttempt())
                 .setPositiveButton("Close", null).show();
     }
 
@@ -430,7 +594,9 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("export_id", selectedExportId);
         state.putString("destination", destination.getText().toString());
         super.onSaveInstanceState(state);
     }
+    @Override protected void onDestroy() { pinWorker.shutdownNow(); super.onDestroy(); }
 }

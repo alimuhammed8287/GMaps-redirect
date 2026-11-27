@@ -47,6 +47,7 @@ final class DebugLog {
             JSONArray items = read(context);
             JSONObject item = DebugLogData.find(items, id);
             if (item == null) return;
+            if (!item.has("recognized_address")) item.put("recognized_address", clip(address));
             item.put("address", clip(address)).put("mode", mode).put("review", review);
             save(context, items);
         } catch (JSONException ignored) { }
@@ -63,12 +64,20 @@ final class DebugLog {
     static synchronized void clear(Context context) { save(context, new JSONArray()); }
 
     static synchronized String export(Context context) throws JSONException {
+        return export(context, null);
+    }
+
+    static synchronized String export(Context context, String id) throws JSONException {
         String version = "unknown";
         try { version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; }
         catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        JSONArray attempts = read(context);
+        if (id != null) {
+            attempts = DebugLogData.selectedExport(attempts, id);
+        }
         return new JSONObject().put("schema", 1).put("app_version", version)
                 .put("android_sdk", Build.VERSION.SDK_INT).put("device", Build.MANUFACTURER + " " + Build.MODEL)
-                .put("exported_at", System.currentTimeMillis()).put("attempts", read(context)).toString(2);
+                .put("exported_at", System.currentTimeMillis()).put("attempts", attempts).toString(2);
     }
 
     private static String clip(String text) {

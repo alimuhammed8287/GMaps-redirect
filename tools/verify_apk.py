@@ -77,6 +77,16 @@ def main():
     assert handoff.get(android + "taskAffinity") == package + ".handoff"
     alias = components[package + ".CaptureLauncher"]
     service = components[package + ".CaptureService"]
+    review_activity = components[package + ".RouteReviewActivity"]
+    assert review_activity.get(android + "exported") == "false"
+    assert not review_activity.findall("intent-filter")
+    map_lookup = components[package + ".MapLookupActivity"]
+    assert map_lookup.get(android + "exported") == "false"
+    assert not map_lookup.findall("intent-filter")
+    assert "text/plain" in [x.get(android + "mimeType") for x in normal.iter("data")]
+    tile = components[package + ".ScanTileService"]
+    assert tile.get(android + "permission") == "android.permission.BIND_QUICK_SETTINGS_TILE"
+    assert "android.service.quicksettings.action.QS_TILE" in [x.get(android + "name") for x in tile.iter("action")]
     assert normal.get(android + "enabled", "true") == "true"
     assert "android.intent.category.LAUNCHER" in [x.get(android + "name") for x in normal.iter("category")]
     assert {x.get(android + "name") for x in share.iter("action")} == {
@@ -106,8 +116,34 @@ def main():
     assert config.get(android + "canRetrieveWindowContent") == "true"
     assert config.get(android + "isAccessibilityTool") == "false"
 
-    expected_classes = {"MainActivity", "ShareActivity", "CaptureActivity", "CaptureService",
-                        "CaptureGate", "MapsHandoffActivity", "DebugLog", "DebugLogData", "AppSettings", "HistoryStore", "MapsUrl", "MapsLauncher", "OcrReader", "AddressExtractor", "ScanCoordinator"}
+    expected_classes = {
+        'AddressExtractor',
+        'AddressQuality',
+        'AppSettings',
+        'CaptureActivity',
+        'CaptureGate',
+        'CaptureService',
+        'DebugLog',
+        'DebugLogData',
+        'GeocoderLookup',
+        'HistoryStore',
+        'LandmarkNames',
+        'LocationLinkResolver',
+        'LocationTarget',
+        'MainActivity',
+        'MapLookupActivity',
+        'MapTextReader',
+        'MapsHandoffActivity',
+        'MapsLauncher',
+        'MapsUrl',
+        'OcrReader',
+        'RouteReviewActivity',
+        'SavedPlaceData',
+        'SavedPlaces',
+        'ScanCoordinator',
+        'ScanTileService',
+        'ShareActivity',
+    }
     classes = set()
     dex_data = b""
     with zipfile.ZipFile(args.apk) as apk:
@@ -121,11 +157,11 @@ def main():
         assert "Lcom/snapmaps/app/" + name + ";" in classes, "Missing class: " + name
     for text in [b"two-wheeler", b"driving", b"dir_action", b"navigate", b"travel_mode",
                  b"Show additional Scan to Maps icon", b"history", b"generation", b"review_location", b"Review location before navigation", b"scan_debug_log", b"feedback_pending",
-                 b"Export debug log", b"location_wrong",
+                 b"Export debug log", b"location_wrong", b"saved_entrances", b"review_required", b"quick_settings", b"landmark_lookup", b"Check map landmarks",
                  b"Address saved and Google Maps opened.", b"Waiting for the ride address screen..."]:
         assert text in dex_data, "Missing packaged setting/behavior: " + text.decode()
 
-    suites = {"AddressExtractorTest": 17, "CaptureGateTest": 14, "MapsUrlTest": 6, "DebugLogDataTest": 9}
+    suites = {'AddressExtractorTest': 21, 'AddressQualityTest': 4, 'CaptureGateTest': 14, 'DebugLogDataTest': 12, 'LandmarkNamesTest': 4, 'LocationLinkResolverTest': 6, 'LocationTargetTest': 9, 'MapsUrlTest': 6, 'SavedPlaceDataTest': 6}
     passed = 0
     for suite, count in suites.items():
         tests = ET.parse(root / ("android/app/build/test-results/testDebugUnitTest/TEST-com.snapmaps.app." + suite + ".xml")).getroot()

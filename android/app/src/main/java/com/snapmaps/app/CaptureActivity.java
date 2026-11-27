@@ -9,6 +9,7 @@ import android.widget.Toast;
 /** Gesture entry point; the optional launcher alias points here without changing the main icon. */
 public final class CaptureActivity extends Activity {
     public static final String ACTION_SCAN = "com.snapmaps.app.action.SCAN_TO_MAPS";
+    static final String ACTION_VISIBLE = "com.snapmaps.app.action.SCAN_VISIBLE_SCREEN";
     private boolean handled;
 
     @Override protected void onCreate(Bundle state) { super.onCreate(state); }
@@ -27,10 +28,11 @@ public final class CaptureActivity extends Activity {
             return;
         }
         boolean drawer = getComponentName().getClassName().endsWith(".CaptureLauncher");
+        boolean visibleOnly = ACTION_VISIBLE.equals(getIntent().getAction());
         String target = drawer ? AppSettings.captureApp(this) : service.visibleAppBehindShortcut();
         if (target.isEmpty()) target = AppSettings.captureApp(this);
         if (target.isEmpty()) { setup("Choose your ride app before using the drawer capture icon."); return; }
-        String error = service.requestCapture(target);
+        String error = service.requestCapture(target, visibleOnly ? "quick_settings" : "capture_shortcut");
         if (error != null) {
             DebugLog.event(this, DebugLog.begin(this, "capture_shortcut"), "capture_rejected", error);
             AppSettings.recordStatus(this, error);
@@ -38,7 +40,7 @@ public final class CaptureActivity extends Activity {
         }
         // A drawer launch has replaced the ride screen. Bring back its existing task; never
         // send Back/Home gestures or clear the ride activity's task.
-        if (drawer || !target.equals(service.visibleAppBehindShortcut())) {
+        if (!visibleOnly && (drawer || !target.equals(service.visibleAppBehindShortcut()))) {
             Intent ride = getPackageManager().getLaunchIntentForPackage(target);
             if (ride == null) {
                 service.cancelCapture("The selected ride app is unavailable. Choose it again in Snap to Maps.");

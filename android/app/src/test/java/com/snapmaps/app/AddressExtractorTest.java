@@ -129,4 +129,28 @@ public final class AddressExtractorTest {
                         line("Battery: 58%", 520, 24), line("Example Apartments, Main Road,", 560, 24),
                         line("Bengaluru, Karnataka, India", 600, 24), footer()));
     }
+
+    @Test public void starCaptainBannerDoesNotBecomePartOfAddress() {
+        assertEquals("Sri venkateshwara luxury Pg for ladies, Reliance digital and the hub, Sarjapur - Marathahalli Road, Ambalipura, Bellandur, Bengaluru, Karnataka, Republic of India",
+                extract(line("Star Captain", 300, 24), line("You got this order because you are a", 350, 24),
+                        line("Star Captain", 390, 24), line("Rider Name", 480, 29),
+                        line("Sri venkateshwara luxury Pg for ladies, Reliance digital", 520, 24),
+                        line("and the hub, Sarjapur - Marathahalli Road, Ambalipura,", 560, 24),
+                        line("Bellandur, Bengaluru, Karnataka, Republic of India", 600, 24), footer()));
+    }
+
+    @Test public void sameSizeOneWordLandmarkIsNotDeletedAsPassengerName() {
+        assertEquals("Paradise Bengaluru, Karnataka, India",
+                extract(line("Paradise", 560, 24), line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+    @Test public void standaloneHouseNumberIsPreservedWithConnectedStreetAddress() {
+        assertEquals("47-48 HAL 3rd Stage, Bhoomi Reddy Colony, Bengaluru, Karnataka, India",
+                extract(line("Rider Name", 480, 29), line("47-48", 520, 24),
+                        line("HAL 3rd Stage, Bhoomi Reddy Colony,", 560, 24),
+                        line("Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
+    @Test public void tallerPgHeadingIsNotDeletedAsPassengerName() {
+        assertEquals("Example Luxury PG Main Road, Bengaluru, Karnataka, India",
+                extract(line("Example Luxury PG", 560, 28), line("Main Road, Bengaluru, Karnataka, India", 600, 24), footer()));
+    }
 }

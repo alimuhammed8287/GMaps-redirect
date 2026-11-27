@@ -18,10 +18,27 @@ final class MapsLauncher {
     }
 
     static void directions(Context context, String place, String mode, boolean review, String logId) {
-        Uri uri = Uri.parse(MapsUrl.directions(place, mode, review));
-        // Save before handing off, including when Maps is unavailable and the user must retry.
         HistoryStore.save(context, place);
         DebugLog.destination(context, logId, place, mode, review);
+        String reason = AddressQuality.reviewReason(place);
+        if (!reason.isEmpty() || SavedPlaces.matching(context, place).length() > 0) {
+            DebugLog.event(context, logId, "review_required", reason.isEmpty() ? "Choose a saved entrance or use the address." : reason);
+            Intent check = new Intent(context, RouteReviewActivity.class).putExtra("address", place)
+                    .putExtra("mode", mode).putExtra("review", review).putExtra("log_id", logId)
+                    .putExtra("generation", ScanCoordinator.generation());
+            if (!(context instanceof Activity)) check.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(check);
+            return;
+        }
+        send(context, place, place, mode, review, logId);
+    }
+
+    static void send(Context context, String address, String target, String mode, boolean review, String logId) {
+        Uri uri = Uri.parse(MapsUrl.directions(target, mode, review));
+        // Save before handing off, including when Maps is unavailable and the user must retry.
+        HistoryStore.save(context, address);
+        DebugLog.destination(context, logId, address, mode, review);
+        DebugLog.event(context, logId, "route_target", target);
         DebugLog.event(context, logId, "maps_requested", "Requested Maps handoff; destination correctness is unverified.");
         try {
             open(context, uri);

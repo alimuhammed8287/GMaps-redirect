@@ -29,7 +29,10 @@ public final class ShareActivity extends Activity {
                 try {
                     MapsLauncher.directions(ShareActivity.this, address, mode, review, request.logId);
                     launched = true;
-                    AppSettings.recordStatus(ShareActivity.this, review
+                    org.json.JSONObject attempt = DebugLogData.find(DebugLog.read(ShareActivity.this), request.logId);
+                    boolean deferred = attempt != null && "review_required".equals(attempt.optString("last_stage"));
+                    AppSettings.recordStatus(ShareActivity.this, deferred ? "Address saved. Check the destination on the review screen."
+                            : review
                             ? "Destination saved and sent to Maps for route review."
                             : "Destination saved and sent to Maps.");
                     finish();

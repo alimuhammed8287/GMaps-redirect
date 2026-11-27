@@ -92,4 +92,26 @@ public final class DebugLogDataTest {
         assertEquals("newer", DebugLogData.pending(reloaded).getString("id"));
         assertEquals("address_wrong", DebugLogData.find(reloaded, "older").getString("feedback"));
     }
+
+    @Test public void waitingForUserReviewDoesNotAskForDestinationFeedbackYet() throws Exception {
+        JSONArray items = new JSONArray().put(entry("a"));
+        DebugLogData.event(items, "a", "handoff_requested", "", 1);
+        DebugLogData.event(items, "a", "review_required", "", 2);
+        assertNull(DebugLogData.pending(items));
+        DebugLogData.event(items, "a", "maps_requested", "", 3);
+        assertNotNull(DebugLogData.pending(items));
+    }
+
+    @Test public void selectedExportIncludesOnlyTheChosenAttemptAndIsIsolated() throws Exception {
+        JSONArray items = new JSONArray().put(entry("a")).put(entry("b"));
+        JSONArray selected = DebugLogData.selectedExport(items, "b");
+        assertEquals(1, selected.length());
+        assertEquals("b", selected.getJSONObject(0).getString("id"));
+        selected.getJSONObject(0).put("feedback", "correct");
+        assertEquals("", items.getJSONObject(1).optString("feedback"));
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void clearedAttemptCannotExportUnrelatedRecords() throws Exception {
+        DebugLogData.selectedExport(new JSONArray().put(entry("new")), "cleared");
+    }
 }

@@ -7,6 +7,8 @@ on:
     paths:
       - 'android/**'
       - 'tools/verify_apk.py'
+      - 'tools/map_pin_experiment.py'
+      - 'tools/test_map_pin_experiment.py'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -30,7 +32,9 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Run regression tests and Android lint
-        run: gradle --no-daemon -p android :app:testDebugUnitTest :app:lintDebug
+        run: |
+          python3 -m unittest discover -s tools -p test_map_pin_experiment.py
+          gradle --no-daemon -p android :app:testDebugUnitTest :app:lintDebug
       - name: Prepare signing key
         shell: bash
         env:

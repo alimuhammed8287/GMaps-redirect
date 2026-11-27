@@ -2,6 +2,10 @@
 
 Android screenshot-to-navigation app, with an older web prototype at the repository root.
 
+## Unreleased improvements
+
+[Source scope and validation](docs/navigation-improvements.md): Quick Settings scanning, weak-address review, user-confirmed named entrance pins, shared Maps link resolution, edit/retry actions, single-attempt debug export, and experimental screenshot-landmark lookup through Android Geocoder. 82 JVM tests and 4 calibration-math tests passed locally. **These changes are not in the downloadable v1.4 APK.** Android compilation/lint, a new signed build and phone tests are pending explicit build approval. Automatic screenshot-to-GPS estimation is not enabled.
+
 ## Android 1.4
 
 [Download the signed v1.4 APK from GitHub](https://github.com/alimuhammed8287/GMaps-redirect/releases/download/v1.4/snap-to-maps-v1.4.apk). Install over v1.3; the signing key is unchanged.

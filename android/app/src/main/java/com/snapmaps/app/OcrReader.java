@@ -28,6 +28,11 @@ final class OcrReader {
     private OcrReader() { }
 
     static Bitmap decode(Context context, Uri uri) throws IOException {
+        return decode(context, uri, 4096);
+    }
+
+    static Bitmap decode(Context context, Uri uri, int maxDimension) throws IOException {
+        if (maxDimension < 80) throw new IOException("Invalid image size limit.");
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
@@ -35,7 +40,7 @@ final class OcrReader {
         }
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("Image is unreadable.");
         options.inSampleSize = 1;
-        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 4096)
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > maxDimension)
             options.inSampleSize *= 2;
         options.inJustDecodeBounds = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;

@@ -39,7 +39,8 @@ final class DebugLogData {
         events.put(new JSONObject().put("at", time).put("stage", stage).put("detail", detail));
         item.put("events", events).put("last_stage", stage);
         if ("maps_requested".equals(stage) || "handoff_requested".equals(stage)) item.put("feedback_pending", true);
-        if ("maps_launch_failed".equals(stage) || "maps_launch_skipped".equals(stage)) item.put("feedback_pending", false);
+        if ("maps_launch_failed".equals(stage) || "maps_launch_skipped".equals(stage)
+                || stage.startsWith("review_")) item.put("feedback_pending", false);
     }
 
     static JSONObject pending(JSONArray items) {
@@ -48,6 +49,13 @@ final class DebugLogData {
             if (item != null && item.optBoolean("feedback_pending") && item.optString("feedback").isEmpty()) return item;
         }
         return null;
+    }
+
+    static JSONArray selectedExport(JSONArray items, String id) throws JSONException {
+        JSONObject item = find(items, id);
+        if (item == null) throw new IllegalArgumentException("The selected attempt is no longer in the log.");
+        // Export is an isolated snapshot, not a mutable view of the full log.
+        return new JSONArray().put(new JSONObject(item.toString()));
     }
 
     static void feedback(JSONArray items, String id, String answer, long time) throws JSONException {

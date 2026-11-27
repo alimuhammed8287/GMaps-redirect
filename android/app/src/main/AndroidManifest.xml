@@ -21,6 +21,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <activity android:name=".ShareActivity" android:exported="true" android:noHistory="true" android:excludeFromRecents="true" android:taskAffinity="com.snapmaps.app.share" android:theme="@style/Theme.SnapMaps.Share">
             <intent-filter>
@@ -40,6 +45,9 @@
         <activity android:name=".MapsHandoffActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="com.snapmaps.app.handoff"
             android:theme="@style/Theme.SnapMaps.Share" />
+        <activity android:name=".RouteReviewActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="com.snapmaps.app.review" />
+        <activity android:name=".MapLookupActivity" android:exported="false" />
         <activity-alias android:name=".CaptureLauncher" android:targetActivity=".CaptureActivity"
             android:enabled="false" android:exported="true" android:label="Scan to Maps"
             android:icon="@drawable/ic_capture">
@@ -54,6 +62,11 @@
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/capture_service" />
+        </service>
+        <service android:name=".ScanTileService" android:exported="true"
+            android:label="Scan this screen" android:icon="@drawable/ic_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
     </application>
 </manifest>
