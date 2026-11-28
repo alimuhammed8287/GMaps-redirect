@@ -2,9 +2,15 @@
 
 Android screenshot-to-navigation app, with an older web prototype at the repository root.
 
-## Unreleased improvements
+## Android 1.5
 
-[Source scope and validation](docs/navigation-improvements.md): Quick Settings scanning, weak-address review, user-confirmed named entrance pins, shared Maps link resolution, edit/retry actions, single-attempt debug export, and experimental screenshot-landmark lookup through Android Geocoder. 82 JVM tests and 4 calibration-math tests passed locally. **These changes are not in the downloadable v1.4 APK.** Android compilation/lint, a new signed build and phone tests are pending explicit build approval. Automatic screenshot-to-GPS estimation is not enabled.
+[Download the signed v1.5 APK from GitHub](https://github.com/alimuhammed8287/GMaps-redirect/releases/download/v1.5/snap-to-maps-v1.5.apk). Install over v1.3/v1.4; the permanent signing key is unchanged. This is a pre-release for Redmi Note 12 5G / Android 14 testing.
+
+Includes address landmark/control-word fixes and ride/footer/banner support, optional route review and weak-text confirmation, Quick Settings current-screen capture, user-confirmed named entrance pins from shared Maps links, edit/retry and single-attempt export, silent debug logs/feedback, and experimental nearby-landmark lookup. See the [implemented scope and validation](docs/navigation-improvements.md).
+
+[Verified build 46032494540](https://github.com/alimuhammed8287/GMaps-redirect/actions/runs/46032494540) passed 82 JVM tests, four Python calibration-math tests, Android compilation, lint (0 errors / 18 warnings), release signing and actual APK inspection of 26 production classes/components. Downloaded APK hash and v1/v2 signatures were rechecked locally. **Physical-device/emulator tests remain pending. Automatic screenshot-to-drop-GPS navigation is not enabled.** Geocoder results are unverified references, not proven pin anchors.
+
+Next device check: enable capture access, add Scan this screen to Quick Settings, keep a live Rapido address visible and trigger the tile. Check Bike mode and final destination; answer feedback on return and export the selected attempt if it fails.
 
 ## Android 1.4
 

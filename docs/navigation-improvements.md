@@ -1,6 +1,6 @@
 # Navigation improvements: agreed scope and build preflight
 
-Unreleased source changes following the address/feedback work. No new APK or Android build has been run for this scope. The existing installed release remains v1.4.
+This scope is built as signed v1.5 / code 6, from 19b1627e3e200e5bbcb91afd6706f2f86ca3b753. Published as a pre-release for Redmi testing; on-device verification remains pending.
 
 ## Implemented in source
 
@@ -23,9 +23,19 @@ Unreleased source changes following the address/feedback work. No new APK or And
 
 ## Remaining and next approved build
 
-- Obtain explicit build approval, bump app/workflow/verifier versions together (suggested v1.5 / code 6), run Android compilation/lint and CI tests, inspect the actual APK components/DEX, check the existing permanent signing certificate, publish the correctly versioned signed artifact, and report exact results.
+- Build approval received. Version, workflow and verifier are v1.5 / code 6. See completed build results below; remaining work is physical-device testing and the experimental geographic calibration described here.
 - Test on Redmi Note 12 5G / Android 14: tile with the trip already visible, drawer/gesture entry, share image versus share text, review cancellation/rotation and competing scans, both modes and review reversals, remembered entrances, short-link errors/cancellation, individual export after clear/rotation, provider timeout/no-result/replaced queries, and returning from reference Maps views.
 - Automatic geographic candidate validation and reliable drop-GPS recovery from screenshots are NOT complete. Nearby labels are looked up as references only; label positions are not proven landmark anchors. Need the zoomed screenshot, reliable reference points and an independent error measurement before considering automatic routing from an estimated pin. No paid Places API or map account is configured.
 - Android can stop work; this adds recovery/diagnostics and avoids interruptions, not an uninterruptible background service. No floating overlay, continuous scanning, or new location permission is added.
 
 References: Android TileService/Quick Settings documentation; Android Geocoder availability/accuracy guidance; Google Maps URL destination/mode docs; Google Maps world/pixel Mercator coordinate concepts.
+
+## Completed v1.5 build
+
+- Run 46032494540 / job 140619551884 passed. Earlier run 46032089369 stopped at lint on the old-Android Quick Settings compatibility call; no APK was published from it. The legacy call is now isolated to SDK <34 with a documented narrow lint suppression; Android 14+ uses PendingIntent. No lint baseline or global error suppression was introduced.
+- 82 JVM tests and 4 Python math tests passed in CI. Android lint: 0 errors, 18 warnings. Release compiled and signed successfully.
+- Actual APK manifest/resource/DEX checks confirmed version 1.5 / code 6, package com.snapmaps.app, min SDK 23 / target 35, all 26 production classes, component export/ownership rules, tile binding permission, text-vs-image share handling, accessibility screenshot configuration, settings/modes and the permanent signing certificate.
+- APK size: 74,592,507 bytes. SHA-256: 1a6c389c453bffe41668bf09cf55d0f88efc87efd2595e202965446ccf46b0a6.
+- Signing certificate SHA-256 unchanged: 71f5064e3cb33632a9fe7c5b72aba9cda9c099a584fb3f59137b8c98a133b283. Downloaded archive digest matched GitHub artifact metadata; extracted APK digest and v1/v2 signatures rechecked locally.
+- APK: https://github.com/alimuhammed8287/GMaps-redirect/releases/download/v1.5/snap-to-maps-v1.5.apk
+- Verification report and checksum are attached to the GitHub release. Runtime/OCR, tile panel behaviour, provider lookups, Maps handoff and exact destination correctness remain untested on Redmi/emulator. No phone was connected during this build.
